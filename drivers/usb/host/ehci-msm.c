@@ -70,9 +70,14 @@ static int ehci_usb_probe(struct udevice *dev)
 	hcor = (struct ehci_hcor *)((phys_addr_t)hccr +
 			HC_LENGTH(ehci_readl(&(hccr)->cr_capbase)));
 
-	ret = generic_setup_phy(dev, &p->phy, 0, PHY_MODE_USB_HOST, 0);
-	if (ret)
-		return ret;
+	if (generic_phy_get_by_index(dev, 0, &p->phy) == -ENODEV) {
+		/* no usable driver: rely on the previous bootloader's setup */
+		dev_warn(dev, "no PHY driver, using the PHY as it is\n");
+	} else {
+		ret = generic_setup_phy(dev, &p->phy, 0, PHY_MODE_USB_HOST, 0);
+		if (ret)
+			return ret;
+	}
 
 	ret = board_usb_init(0, plat->init_type);
 	if (ret < 0)
