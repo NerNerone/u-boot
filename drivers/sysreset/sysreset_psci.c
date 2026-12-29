@@ -27,7 +27,8 @@ static int psci_sysreset_request(struct udevice *dev, enum sysreset_t type)
 		return -EPROTONOSUPPORT;
 	}
 
-	return -EINPROGRESS;
+	/* these calls do not return: the firmware did not do it */
+	return -EPROTONOSUPPORT;
 }
 
 static struct sysreset_ops psci_sysreset_ops = {
