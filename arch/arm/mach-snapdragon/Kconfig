@@ -90,4 +90,15 @@ config QCOM_EL2_GUNYAH_EXIT_SUPPORT
 
 endchoice
 
+config CMD_QCOM_REBOOT
+	bool "qcom_reboot command"
+	depends on CMDLINE && DM_PMIC && PMIC_QCOM && ARM_SMCCC
+	help
+	  Add a command to reboot into the bootloader, recovery or emergency
+	  download mode, or to power off, on SoCs like MSM8916 and MSM8917:
+	  a PM8916-style PON block on the PMIC and a "qcom,pshold" node.
+	  "fastboot reboot bootloader" and "fastboot reboot recovery" then
+	  use the PON reboot reason instead of the BCB, and "fastboot reboot
+	  fastboot" is not supported.
+
 endif

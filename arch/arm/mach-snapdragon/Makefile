@@ -13,3 +13,4 @@ obj-$(CONFIG_EFI_HAVE_CAPSULE_SUPPORT) += capsule_update.o
 endif
 
 obj-$(CONFIG_OF_LIVE) += of_fixup.o
+obj-$(CONFIG_CMD_QCOM_REBOOT) += qcom_reboot.o
