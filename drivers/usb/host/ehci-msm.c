@@ -161,6 +161,13 @@ static int qcom_ci_hdrc_bind(struct udevice *dev)
 	if (ret)
 		return ret;
 
+	if (IS_ENABLED(CONFIG_CI_UDC) && CONFIG_IS_ENABLED(DM_USB_GADGET)) {
+		ret = device_bind_driver_to_node(dev, "ci_udc", "ci_udc",
+						 dev_ofnode(dev), NULL);
+		if (ret)
+			return ret;
+	}
+
 	if (!ofnode_valid(ulpi_node))
 		return 0;
 

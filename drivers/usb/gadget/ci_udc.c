@@ -10,6 +10,7 @@
 #include <command.h>
 #include <config.h>
 #include <cpu_func.h>
+#include <dm.h>
 #include <net.h>
 #include <malloc.h>
 #include <wait_bit.h>
@@ -94,8 +95,18 @@ static struct usb_request *
 ci_ep_alloc_request(struct usb_ep *ep, unsigned int gfp_flags);
 static void ci_ep_free_request(struct usb_ep *ep, struct usb_request *_req);
 
+#if CONFIG_IS_ENABLED(DM_USB_GADGET)
+static int ci_udc_start(struct usb_gadget *gadget,
+			struct usb_gadget_driver *driver);
+static int ci_udc_stop(struct usb_gadget *gadget);
+#endif
+
 static const struct usb_gadget_ops ci_udc_ops = {
 	.pullup = ci_pullup,
+#if CONFIG_IS_ENABLED(DM_USB_GADGET)
+	.udc_start = ci_udc_start,
+	.udc_stop = ci_udc_stop,
+#endif
 };
 
 static const struct usb_ep_ops ci_ep_ops = {
@@ -994,6 +1005,7 @@ void udc_irq(void)
 	}
 }
 
+#if !CONFIG_IS_ENABLED(DM_USB_GADGET)
 int dm_usb_gadget_handle_interrupts(struct udevice *dev)
 {
 	struct ci_udc *udc = (struct ci_udc *)controller.ctrl->hcor;
@@ -1005,6 +1017,7 @@ int dm_usb_gadget_handle_interrupts(struct udevice *dev)
 
 	return value;
 }
+#endif
 
 static void udc_disconnect(void)
 {
@@ -1141,6 +1154,7 @@ static int ci_udc_probe(void)
 	return 0;
 }
 
+#if !CONFIG_IS_ENABLED(DM_USB_GADGET)
 int usb_gadget_register_driver(struct usb_gadget_driver *driver)
 {
 	int ret;
@@ -1194,6 +1208,7 @@ int usb_gadget_unregister_driver(struct usb_gadget_driver *driver)
 
 	return 0;
 }
+#endif /* !DM_USB_GADGET */
 
 bool dfu_usb_get_reset(void)
 {
@@ -1201,3 +1216,84 @@ bool dfu_usb_get_reset(void)
 
 	return !!(readl(&udc->usbsts) & STS_URI);
 }
+
+#if CONFIG_IS_ENABLED(DM_USB_GADGET)
+static int ci_udc_start(struct usb_gadget *gadget,
+			struct usb_gadget_driver *driver)
+{
+	controller.driver = driver;
+
+	return 0;
+}
+
+static int ci_udc_stop(struct usb_gadget *gadget)
+{
+	/* the core has already unbound the driver: don't call back into it */
+	controller.driver = NULL;
+	udc_disconnect();
+
+	return 0;
+}
+
+static int ci_udc_dm_handle_interrupts(struct udevice *dev)
+{
+	struct ci_udc *udc = (struct ci_udc *)controller.ctrl->hcor;
+
+	if (readl(&udc->usbsts))
+		udc_irq();
+
+	return 0;
+}
+
+static int ci_udc_dm_probe(struct udevice *dev)
+{
+	int ret;
+
+	/* put the EHCI controller, the first USB device, in device mode */
+	ret = usb_setup_ehci_gadget(&controller.ctrl);
+	if (ret)
+		return ret;
+
+	ret = ci_udc_probe();
+	if (ret)
+		goto err_ehci;
+
+	ret = usb_add_gadget_udc((struct device *)dev, &controller.gadget);
+	if (ret)
+		goto err_udc;
+
+	return 0;
+
+err_udc:
+	ci_ep_free_request(&controller.ep[0].ep, &controller.ep0_req->req);
+	free(controller.items_mem);
+	free(controller.epts);
+err_ehci:
+	usb_remove_ehci_gadget(&controller.ctrl);
+
+	return ret;
+}
+
+static int ci_udc_dm_remove(struct udevice *dev)
+{
+	usb_del_gadget_udc(&controller.gadget);
+
+	ci_ep_free_request(&controller.ep[0].ep, &controller.ep0_req->req);
+	free(controller.items_mem);
+	free(controller.epts);
+
+	return usb_remove_ehci_gadget(&controller.ctrl);
+}
+
+static const struct usb_gadget_generic_ops ci_udc_dm_ops = {
+	.handle_interrupts = ci_udc_dm_handle_interrupts,
+};
+
+U_BOOT_DRIVER(ci_udc) = {
+	.name	= "ci_udc",
+	.id	= UCLASS_USB_GADGET_GENERIC,
+	.ops	= &ci_udc_dm_ops,
+	.probe	= ci_udc_dm_probe,
+	.remove	= ci_udc_dm_remove,
+};
+#endif /* DM_USB_GADGET */
