@@ -14,8 +14,26 @@
 #include <asm/system.h>
 #include <asm/armv8/mmu.h>
 
-static ulong reg0 __section(".data");
+static ulong reg0 __section(".data") __used;
 
+#ifdef CONFIG_ARM64
+/*
+ * Save x0 register value, assuming previous bootloader set it to
+ * point on loaded fdt or (for older linux kernels)atags.
+ *
+ * This runs before U-Boot has set up a stack, and the previous bootloader may
+ * leave SP undefined, so it must not be compiled C.
+ */
+asm(".pushsection .text.save_boot_params, \"ax\"\n"
+	".global save_boot_params\n"
+	".type save_boot_params, %function\n"
+	"save_boot_params:\n"
+	"	adrp	x9, reg0\n"
+	"	str	x0, [x9, :lo12:reg0]\n"
+	"	b	save_boot_params_ret\n"
+	".size save_boot_params, . - save_boot_params\n"
+	".popsection\n");
+#else
 /**
  * Save x0 register value, assuming previous bootloader set it to
  * point on loaded fdt or (for older linux kernels)atags.
@@ -25,6 +43,7 @@ void save_boot_params(ulong r0)
 	reg0 = r0;
 	save_boot_params_ret();
 }
+#endif
 
 bool is_addr_accessible(phys_addr_t addr)
 {

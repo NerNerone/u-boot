@@ -54,6 +54,8 @@ obj-$(CONFIG_$(PHASE_)SEMIHOSTING) += semihosting.o
 
 ifneq ($(filter y,$(CONFIG_SAVE_PREV_BL_INITRAMFS_START_ADDR) $(CONFIG_SAVE_PREV_BL_FDT_ADDR)),)
 obj-y += save_prev_bl_data.o
+# top-level asm refers to a static variable, which LTO would rename
+CFLAGS_REMOVE_save_prev_bl_data.o := $(LTO_CFLAGS)
 endif
 
 # obj-$(CONFIG_SAVE_PREV_BL_INITRAMFS_START_ADDR) += save_prev_bl_data.o
