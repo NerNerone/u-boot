@@ -21,6 +21,15 @@
 #include <linux/compat.h>
 #include "ehci.h"
 
+#define MSM_USB_GENCONFIG_2		0xa0
+#define GEN2_SESS_VLD_CTRL_EN		BIT(7)
+#define USBCMD_SESS_VLD_CTRL		BIT(25)
+#define ULPI_RUN			BIT(30)
+#define ULPI_WRITE			BIT(29)
+#define ULPI_MISC_A_SET			0x97
+#define ULPI_MISC_A_VBUSVLDEXT		BIT(0)
+#define ULPI_MISC_A_VBUSVLDEXTSEL	BIT(1)
+
 struct msm_ehci_priv {
 	struct ehci_ctrl ctrl; /* Needed by EHCI */
 	struct usb_ehci *ehci; /* Start of IP core*/
@@ -114,6 +123,22 @@ void ci_init_after_reset(struct ehci_ctrl *ctrl)
 	struct msm_ehci_priv *p = ctrl->priv;
 
 	generic_phy_reset(&p->phy);
+
+	/*
+	 * In device mode VBUS is not wired to the controller: tell the PHY and
+	 * the link that the session is valid, or the pull-up never takes effect.
+	 * The controller reset has just cleared the USBCMD bit.
+	 */
+	writel(ULPI_RUN | ULPI_WRITE | ULPI_MISC_A_SET << 16 |
+	       ULPI_MISC_A_VBUSVLDEXTSEL | ULPI_MISC_A_VBUSVLDEXT,
+	       &p->ehci->ulpi_viewpoint);
+	if (wait_for_bit_le32(&p->ehci->ulpi_viewpoint, ULPI_RUN, false,
+			      100, false))
+		printf("%s: ULPI write timed out\n", __func__);
+
+	setbits_le32((void *)p->ehci + MSM_USB_GENCONFIG_2,
+		     GEN2_SESS_VLD_CTRL_EN);
+	setbits_le32(&p->ehci->usbcmd, USBCMD_SESS_VLD_CTRL);
 }
 #endif
 
