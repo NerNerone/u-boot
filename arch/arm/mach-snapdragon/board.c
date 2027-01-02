@@ -11,9 +11,10 @@
 #define pr_fmt(fmt) "QCOM: " fmt
 
 #include <asm/psci.h>
-#include <dm/ofnode.h>
 #include <env.h>
 #include <fdt_support.h>
+#include <asm/io.h>
+#include <dm/ofnode.h>
 #include <init.h>
 #include <linux/arm-smccc.h>
 #include <linux/errno.h>
@@ -148,6 +149,15 @@ int board_fdt_blob_setup(void **fdtp)
  */
 void __weak qcom_board_init(void)
 {
+	if (ofnode_device_is_compatible(ofnode_root(), "huawei,agassi")) {
+		/* Disable watchdog left running by stock aboot */
+		writel(0, 0x0b017008);
+		/* Switch MDP RGB_0 pipe from 24bpp to XRGB8888 (stride 800*4) and flush */
+		writel(0x236ff, 0x1a15030);
+		writel(0x03020001, 0x1a15034);
+		writel(0xc80, 0x1a15024);
+		writel(0x8, 0x1a02018);
+	}
 }
 
 int board_init(void)
